@@ -1,11 +1,21 @@
 # CodeLens AI
-Local code search and optional conversational RAG for small repositories.
-See [progress and decisions](PROGRESS.md).
 
-## Windows CMD
-Extract the folder first. Install Python 3.12 or 3.13 with the Windows launcher. Substitute -3.13 below if needed.
-Open CMD inside codelens-ai and run start.cmd. It installs dependencies in a virtual
-environment, runs the tests and starts the server. For manual setup instead run
+Ask questions about a public GitHub repository or a local ZIP, then inspect the exact lines behind the answer. CodeLens runs locally with FastAPI and a browser interface. Local search works without an API key. Enable Groq for a written answer with expandable citations.
+
+**Example** · Asking “Where is user authentication implemented?” in the AI Trading Research Agent surfaced `authenticate_user` in `auth/service.py`, lines 28–48.
+
+![Groq answer with the authentication function expanded](docs/authentication.webp)
+
+## Quick start on Windows
+
+Install Python 3.12 or 3.13 with the Windows launcher. If you already downloaded the ZIP, extract it and open CMD in the project folder. Otherwise clone the repository.
+
+```bat
+git clone https://github.com/rajnish7250/codelens-ai.git
+cd codelens-ai
+```
+
+Run `start.cmd` to create a virtual environment, install dependencies, run the tests and start the server. For manual setup, run the following commands one at a time. Use `-3.13` if that is your installed version.
 
 ```bat
 py -3.12 -m venv .venv
@@ -15,109 +25,97 @@ python -m pytest -q
 python -m uvicorn backend.main:app --no-access-log
 ```
 
-Open http://127.0.0.1:8000 and select **Try sample project**.
-Ask “How are missing orders handled?” Open app.py lines 11–17 and check the 404.
-Next try “What API endpoints are available?” Compare both decorators with sample/app.py.
-Use Clear chat to reset history. Stop the server with Ctrl+C.
-API docs are at /docs. Run `code .` to open the extracted folder in VS Code.
+1. Open [CodeLens](http://127.0.0.1:8000) and select **Try sample project**.
+2. Ask **How are missing orders handled?** Expand `app.py` lines 11–17 to see the HTTP 404.
+3. Try **Index GitHub repository** with a public repository URL or **Open local ZIP** with a sanitized archive.
 
-![Repository workspace](docs/workspace.png)
+[API documentation](http://127.0.0.1:8000/docs) · [Health check](http://127.0.0.1:8000/api/health) · [Workspace screenshot](docs/workspace.png)
 
-![Local sample search with an expanded citation](docs/demo.png)
+![Local search showing the missing order exception](docs/demo.png)
 
-## Enable generated answers
-Local mode returns ranked excerpts only. For prose answers, stop the server.
-If .env does not already exist run `copy .env.example .env`, then `notepad .env`.
-Enter your own Groq key locally and select an available chat model supporting JSON output.
-Restart the server and tick **Use Groq**. The default is openai/gpt-oss-20b. Check availability for your account.
-Check the key, quota, network and model if the result says Local fallback.
-Only use sanitized code you have permission to share. Questions, previous question and
-selected source excerpts leave your computer when Groq is enabled. Never commit .env.
+### Optional Groq answers
 
-## How a question travels
+Stop the server with Ctrl+C. From the repository root, run
+
+```bat
+if not exist .env copy .env.example .env
+notepad .env
+```
+
+Set `GROQ_API_KEY` locally. The default `GROQ_MODEL` is `openai/gpt-oss-20b`. Choose a JSON-capable model available to your account. Restart the server and select **Use Groq**.
+
+**Privacy** · Groq receives the current question, previous question and selected excerpts including paths. Use only code you have permission to share. Keep credentials out of Git. The health check detects a configured key. A live question verifies generation.
+
+## Architecture
 
 ```mermaid
 flowchart TD
-  A[Sample, ZIP or public GitHub] --> B[Filter files and split source]
-  B --> C[(SQLite chunks by archive hash)]
+  A[Sample, GitHub or ZIP] --> B[Filter files and split code]
+  B --> C[(SQLite chunks and source lines)]
   D[Browser question] --> E[FastAPI retrieval]
   C --> E
-  E --> F[Rank up to five excerpts]
-  F --> G[Local results]
-  F --> H[Optional Groq JSON response]
-  H --> I[Validate IDs]
-  I --> J[Browser source viewer]
-  G --> J
+  E --> F[Select up to five excerpts]
+  F --> G[Local search results]
+  F --> H[Optional Groq generation]
+  H --> I[Validate response and source IDs]
+  I --> J[Answer or insufficient evidence]
+  I -->|Invalid response| G
+  G --> K[Browser source viewer]
+  J --> K
 ```
 
-- frontend/app.js uses the same origin as FastAPI. Plain JavaScript avoids a Node build.
-  Streamlit would simplify Python-only UI work but gives less direct control over the chat.
-- backend/ingest.py reads archives in memory without running or extracting code. GitHub
-  uses the default branch via codeload. Identical archive bytes reuse the SQLite index.
-  Python AST boundaries include decorators. Long blocks and other text use consecutive
-  35-line windows. Lines are one-based and inclusive. Windows over 4000 characters are skipped.
-- backend/search.py builds sparse TF-IDF vectors per request. Normalized dot products
-  measure cosine similarity. A previous question adds 25% ranking weight, but a hit still
-  needs current similarity of 0.055. These are provisional settings. Test paths get a 0.35 multiplier by default and 1.6 for
-  test-related queries. General requests such as “Where are the tests?” list up to five
-  distinct matching paths. The heuristic can miss unusual layouts. Identifiers work
-  well for exact lookup. Synonyms and pronoun-only follow-ups may fail. Sentence Transformers
-  and ChromaDB are future comparison options. No dense embeddings are shipped.
-- Groq is familiar and avoids running a model locally. A local model would improve privacy
-  at a memory cost. The prompt labels source as untrusted. No tools execute. The server
-  maps model IDs to actual excerpts. Invalid IDs cause local fallback. No matches or empty
-  evidence produce an explicit abstention. Runtime answers citing tests alone are withheld. Valid IDs cannot prove every claim is accurate.
-- backend/main.py records request ID, method, status and elapsed milliseconds as JSON.
-  Match X-Request-ID to the terminal. Browser timing includes network overhead.
+### Retrieval and design decisions
 
-## Boundaries
-Local single-user use only. Archive hash isolation is not access control. Repository
-contents persist in plaintext in index.db. Stop the server and remove that file to
-clear all local indexes. Chat is browser memory only. Do not expose the port publicly.
-Filter rules skip hidden paths (including .github), common generated directories, some
-secret patterns and non-UTF-8 files. They can miss secrets. Review ZIP contents yourself.
-Limits are 8 MB compressed, 20 MB expanded, 2000 entries, 150 KB per file and 2500 chunks.
-Supported formats include Python, JS/TS, Java, Go, SQL, Markdown, YAML, JSON, Dockerfile
-and others listed in backend/ingest.py. Use a smaller ZIP if a public import fails.
+| Decision | Reason and trade-off |
+|---|---|
+| [FastAPI](backend/main.py) and [plain JavaScript](frontend/app.js) | One server serves the API and UI. This keeps setup small and gives direct control over the citation viewer without a React build. |
+| [Python AST and text windows](backend/ingest.py) | Top-level functions and classes retain their decorators so API routes stay with handlers. Long blocks and other text use consecutive windows of up to 35 lines. A split can separate a handler from its error path. |
+| [TF-IDF and cosine similarity](backend/search.py) | Sparse vectors match identifiers without downloading an embedding model. Synonyms are harder. Sentence Transformers would be worth testing on questions with little word overlap. |
+| SQLite and in-memory ranking | SQLite stores chunks by archive hash. Rebuilding vectors per question keeps the index simple but adds latency. A persistent vector store such as ChromaDB would add another index to maintain. |
+| Python service functions | One retrieval step and one optional model call are easy to trace. A graph framework such as LangGraph would be more useful for branching tool workflows. |
+| Groq with JSON output | Hosted inference avoids running a model on the laptop. Local search stays available for private code, outages and quota limits. |
+
+The ranker combines current similarity with 25% of the previous question’s similarity. Current similarity must reach 0.055. Test paths receive a 0.35 multiplier for general questions and 1.6 for test questions. General test-location queries can use indexed paths directly. These are heuristics. The five-result cap means even a well-supported list of endpoints or tests can be incomplete.
+
+### Prompt, evidence and troubleshooting
+
+The prompt treats repository content as untrusted data and asks for a short answer with integer source IDs. The backend checks those IDs and attaches original snippets. Empty evidence triggers an abstention. Invalid model output or provider errors return local matches. A valid citation can still support only part of a claim.
+
+Two problems shaped the implementation.
+
+- **A misleading answer about fallback.** An early answer claimed Groq errors always propagated, citing one test. The revised logic downweights tests for runtime questions and withholds answers supported only by tests. In the [follow-up run](docs/limited-evidence.webp), the model reported insufficient evidence. The actual fallback chain still needs verification against a specific revision.
+- **A model returned HTTP 404.** The application initially showed a generic fallback. A direct API request returned `model_not_found`. Checking the account’s model list and changing the configured model restored generation. The app now reports provider status separately from the local HTTP result.
+
+For troubleshooting, match the browser’s `X-Request-ID` with the JSON logs. Check the mode, model, citation count and error alongside the request duration. A local HTTP 200 can include fallback results. The application logs omit raw questions, source text and keys.
 
 ## Verification
-Run `python -m pytest -q` after installing both requirements files.
-16 tests passed on Linux with Python 3.12 and two dependency deprecation warnings.
-Tests cover route retrieval, exact offsets, filters, duplicate indexing, isolation,
-answer validation, ranking and mocked provider failures. Chromium checks exercised
-the sample, ZIP upload, source expansion, path filter, chat reset and a 390 px viewport.
-These checks do not measure general answer accuracy. See [observations](PROGRESS.md).
 
-## Docker and CI
-Use `docker compose up --build` from the repository root with Docker Compose available.
-Open http://127.0.0.1:8000. Stop with `docker compose down`. The volume retains indexes.
-The GitHub workflow runs pytest on push and pull request. Docker and hosted CI have
-not been verified for this build.
+| Check | Observed result |
+|---|---|
+| Automated suite | 16 passed on Linux with Python 3.12 and two dependency deprecation warnings. Provider responses were mocked. |
+| [GitHub Actions](https://github.com/rajnish7250/codelens-ai/actions) | Tests workflow passed for [10ac306](https://github.com/rajnish7250/codelens-ai/commit/10ac306) in 29 seconds. |
+| Browser checks | Sample search, ZIP import, citation expansion, path filtering, chat reset and page width at 390 px. |
+| Live repository | 94 files and 498 chunks indexed. Authentication took 1.785 s and the [endpoint query](docs/endpoints.webp) took 1.257 s in individual runs. |
+| Docker | Compose configuration included. Container startup remains unverified. |
 
-## Engineering trade-offs
-- The primary failure observed during development was a response about provider failures
-  supported by only one test. A test may configure a mock or exercise just one branch.
-  Ranking by file type and checking cited evidence address that specific failure.
-  The model may still misinterpret an implementation. Expand the reference to verify it.
-- SQLite stores original chunks. The in-memory TF-IDF matrix avoids a model download and
-  separate vector service. Rebuilding it on each question trades latency for simple
-  invalidation. A labeled retrieval comparison should precede adding dense search.
-- The request has one retrieval stage and an optional generation call. Ordinary Python
-  keeps this flow traceable without a graph framework. Only the previous question
-  influences follow-ups. Clear chat to start independent comparisons.
-- A provider 404 during development showed why generation needs its own diagnostics.
-  The replacement model appeared in the account listing and a live response succeeded
-  on the earlier build. HTTP status, answer mode and citation count now help distinguish
-  provider failure from an empty result even when the API returns 200.
-- Pydantic validates requests, SQL uses parameters, the browser renders source as text
-  and tests replace external generation calls. Release automation, distributed tracing,
-  full language parsers and load testing are deferred for this local assessment.
+Run `python -m pytest -q` to repeat the automated checks. The suite covers line offsets, archive filtering, repository isolation, ranking, invalid citations and provider errors. These examples do not establish overall accuracy or average latency.
 
-## Next engineering steps
-First evaluate retrieval on labeled questions across two repositories. Compare top-five
-source coverage and latency before changing retrieval. Add semantic search if justified.
-For AWS, add authentication, per-user permissions, retention and rate limits before
-publishing. Use ECS behind an HTTPS load balancer, S3 for sanitized archives, SQS workers
-for large imports, RDS PostgreSQL with pgvector for shared indexes, Secrets Manager for keys
-and CloudWatch for logs. Enforce tenant boundaries on every lookup, apply per-user quotas and run imports in isolated workers. Store provider credentials outside images. See AGENTS.md for change conventions and PROGRESS.md for AI
-assistance, review prompts and remaining demo work. 
+### Optional Docker setup
+
+From the project root run `docker compose up --build`. Open [the app](http://127.0.0.1:8000). Run `docker compose down` to stop it. The named volume retains the index.
+
+## Engineering standards and AI assistance
+
+Pydantic validates question input. Database queries use parameters. The browser renders source as text. The [CI workflow](.github/workflows/ci.yml) runs pytest on pushes and pull requests. Load tests, distributed tracing and automated deployment were deferred for this single-user build.
+
+An AI coding assistant drafted application code, tests and documentation and helped investigate failures. The developer ran the app on Windows, tested it on a real repository, checked provider responses and compared generated claims with the cited code. The test-only fallback answer became a regression case. [AGENTS.md](AGENTS.md) records the working rules for future changes. Keep changes small, inspect diffs, protect credentials and verify claims against source. See the [development record](PROGRESS.md) for repeatable checks.
+
+## Limits and next steps
+
+- This is a local, single-user tool. Archive hashes separate indexes but provide no access control. SQLite stores plaintext. Stop the native server and remove `index.db` to erase **all** native indexes. Chat history stays in the browser’s memory.
+- Imports are limited to 8 MB compressed, 20 MB expanded, 2,000 entries, 150 KB per file and 2,500 chunks. Windows over 4,000 characters are skipped. Hidden paths including `.github`, generated folders, some secret patterns and non-UTF-8 files are filtered. Filtering can miss secrets or exclude valid files.
+- Only the previous question contributes to follow-ups. Clear chat for independent comparisons. The next experiment would compare top-five source coverage and latency on labeled questions across two pinned repositories, then evaluate hybrid retrieval and caller expansion.
+
+### Production plan on AWS
+
+Before exposing the service, add authentication, repository-level authorization, rate limits and retention rules. Enforce ownership on every lookup. Put FastAPI on ECS behind an HTTPS load balancer. Store approved uploads in encrypted S3 and queue imports through SQS to isolated workers. Move shared metadata to RDS PostgreSQL and evaluate pgvector if dense retrieval improves coverage. Use Secrets Manager for keys and CloudWatch for request latency, queue depth, fallback rates and alerts. Load-test concurrent imports and verify tenant isolation before rollout.
