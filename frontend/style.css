@@ -1,0 +1,17 @@
+*{box-sizing:border-box}body{margin:0;display:grid;grid-template-columns:285px 1fr;background:#f6f8fb;color:#18253b;font:15px/1.55 system-ui}
+aside{background:#102139;color:#d1def1;padding:28px 22px;height:100dvh;overflow:auto}
+h2{color:white;margin:0 0 44px}b{background:#5de2be;color:#102139;padding:4px 9px;border-radius:9px;margin-right:7px}
+label,small{font-size:12px}small{letter-spacing:2px;color:#107763;font-weight:700}
+button,input{font:inherit;border:1px solid #d9e1eb;border-radius:10px;background:white;color:inherit;padding:10px 13px;max-width:100%}
+button{cursor:pointer;font-size:14px}button:hover{border-color:#16886e;box-shadow:0 2px 8px #1232}button:disabled{opacity:.55;cursor:wait}
+aside button,aside input{width:100%;margin-top:10px;background:#192e4a;border-color:#344964;font-size:14px}
+#git,#send{background:#60e3bf;color:#102139;font-weight:650;border:none}hr{border:0;border-top:1px solid #32425b;margin:26px 0}
+#files{font:13px/2 monospace;overflow-wrap:anywhere;color:#a9bdd7;margin-top:12px}
+main{height:100dvh;display:flex;flex-direction:column;min-width:0}header{display:flex;align-items:center;justify-content:space-between;padding:16px 5%;border-bottom:1px solid #dee6ee;background:white;font-size:14px}
+section,footer{width:min(850px,94%);margin:auto;padding:14px}section{flex:1;overflow:auto;overflow-wrap:anywhere}
+#intro{margin-top:15%}h1{font-size:clamp(30px,4vw,52px);letter-spacing:-2px;margin:6px 0}p,footer label{color:#54667e}
+form{display:flex;background:white;border:1px solid #d9e1eb;padding:9px;border-radius:16px;margin:12px 0;box-shadow:0 5px 22px #23344d09}
+#q{flex:1;min-width:0;border:0}#ideas button{margin:3px;font-size:13px}
+article{background:white;border:1px solid #e1e8f0;border-radius:15px;padding:18px;margin:16px 0;white-space:pre-wrap}
+summary{cursor:pointer;color:#107763;font:14px monospace;margin-top:14px}pre{overflow:auto;background:#112139;color:#d5edff;padding:16px;border-radius:10px;font-size:13px}
+@media(max-width:700px){body{display:block}aside{height:auto;padding:16px}h2{margin-bottom:14px}#files{max-height:90px;overflow:auto}main{height:auto;min-height:65dvh}section{overflow:visible}#intro{margin-top:4%}}
