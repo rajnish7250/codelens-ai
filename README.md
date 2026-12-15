@@ -1,9 +1,9 @@
 # CodeLens AI
 Local code search and optional conversational RAG for small repositories.
-This working draft needs candidate review before submission. See [progress and decisions](PROGRESS.md).
+See [progress and decisions](PROGRESS.md).
 
 ## Windows CMD
-Extract the folder first. Install Python 3.12 with the Windows launcher.
+Extract the folder first. Install Python 3.12 or 3.13 with the Windows launcher. Substitute -3.13 below if needed.
 Open CMD inside codelens-ai and run start.cmd. It installs dependencies in a virtual
 environment, runs the tests and starts the server. For manual setup instead run
 
@@ -21,13 +21,15 @@ Next try “What API endpoints are available?” Compare both decorators with sa
 Use Clear chat to reset history. Stop the server with Ctrl+C.
 API docs are at /docs. Run `code .` to open the extracted folder in VS Code.
 
+![Repository workspace](docs/workspace.png)
+
 ![Local sample search with an expanded citation](docs/demo.png)
 
 ## Enable generated answers
 Local mode returns ranked excerpts only. For prose answers, stop the server.
 If .env does not already exist run `copy .env.example .env`, then `notepad .env`.
 Enter your own Groq key locally and select an available chat model supporting JSON output.
-Restart the server and tick **Use Groq**. The sample model ID is configurable and unverified.
+Restart the server and tick **Use Groq**. The default is openai/gpt-oss-20b. Check availability for your account.
 Check the key, quota, network and model if the result says Local fallback.
 Only use sanitized code you have permission to share. Questions, previous question and
 selected source excerpts leave your computer when Groq is enabled. Never commit .env.
@@ -56,13 +58,15 @@ flowchart TD
   35-line windows. Lines are one-based and inclusive. Windows over 4000 characters are skipped.
 - backend/search.py builds sparse TF-IDF vectors per request. Normalized dot products
   measure cosine similarity. A previous question adds 25% ranking weight, but a hit still
-  needs current similarity of 0.055. These are provisional settings. Identifiers work
+  needs current similarity of 0.055. These are provisional settings. Test paths get a 0.35 multiplier by default and 1.6 for
+  test-related queries. General requests such as “Where are the tests?” list up to five
+  distinct matching paths. The heuristic can miss unusual layouts. Identifiers work
   well for exact lookup. Synonyms and pronoun-only follow-ups may fail. Sentence Transformers
   and ChromaDB are future comparison options. No dense embeddings are shipped.
 - Groq is familiar and avoids running a model locally. A local model would improve privacy
   at a memory cost. The prompt labels source as untrusted. No tools execute. The server
   maps model IDs to actual excerpts. Invalid IDs cause local fallback. No matches or empty
-  evidence produce an explicit abstention. Valid IDs cannot prove every claim is accurate.
+  evidence produce an explicit abstention. Runtime answers citing tests alone are withheld. Valid IDs cannot prove every claim is accurate.
 - backend/main.py records request ID, method, status and elapsed milliseconds as JSON.
   Match X-Request-ID to the terminal. Browser timing includes network overhead.
 
@@ -76,21 +80,38 @@ Limits are 8 MB compressed, 20 MB expanded, 2000 entries, 150 KB per file and 25
 Supported formats include Python, JS/TS, Java, Go, SQL, Markdown, YAML, JSON, Dockerfile
 and others listed in backend/ingest.py. Use a smaller ZIP if a public import fails.
 
-## Verification and release
-10 pytest cases passed on Linux Python 3.12 with two dependency deprecation warnings.
-Chromium opened the sample citation and checked page width at 390 pixels. Model calls
-were mocked. No live GitHub, Groq, Windows, Docker or hosted CI result is claimed.
-Optional Docker launch uses `docker compose up --build`. The volume retains the database.
-CI runs pytest on push and pull request. Git metadata is omitted from the distribution.
-To start a new local history after reviewing the files use
+## Verification
+Run `python -m pytest -q` after installing both requirements files.
+16 tests passed on Linux with Python 3.12 and two dependency deprecation warnings.
+Tests cover route retrieval, exact offsets, filters, duplicate indexing, isolation,
+answer validation, ranking and mocked provider failures. Chromium checks exercised
+the sample, ZIP upload, source expansion, path filter, chat reset and a 390 px viewport.
+These checks do not measure general answer accuracy. See [observations](PROGRESS.md).
 
-```bat
-git init -b main
-git switch -c feature/local-mvp
-git add .
-git status --short
-git commit -m "feat: add local repository search and optional Groq answers"
-```
+## Docker and CI
+Use `docker compose up --build` from the repository root with Docker Compose available.
+Open http://127.0.0.1:8000. Stop with `docker compose down`. The volume retains indexes.
+The GitHub workflow runs pytest on push and pull request. Docker and hosted CI have
+not been verified for this build.
+
+## Engineering trade-offs
+- The primary failure observed during development was a response about provider failures
+  supported by only one test. A test may configure a mock or exercise just one branch.
+  Ranking by file type and checking cited evidence address that specific failure.
+  The model may still misinterpret an implementation. Expand the reference to verify it.
+- SQLite stores original chunks. The in-memory TF-IDF matrix avoids a model download and
+  separate vector service. Rebuilding it on each question trades latency for simple
+  invalidation. A labeled retrieval comparison should precede adding dense search.
+- The request has one retrieval stage and an optional generation call. Ordinary Python
+  keeps this flow traceable without a graph framework. Only the previous question
+  influences follow-ups. Clear chat to start independent comparisons.
+- A provider 404 during development showed why generation needs its own diagnostics.
+  The replacement model appeared in the account listing and a live response succeeded
+  on the earlier build. HTTP status, answer mode and citation count now help distinguish
+  provider failure from an empty result even when the API returns 200.
+- Pydantic validates requests, SQL uses parameters, the browser renders source as text
+  and tests replace external generation calls. Release automation, distributed tracing,
+  full language parsers and load testing are deferred for this local assessment.
 
 ## Next engineering steps
 First evaluate retrieval on labeled questions across two repositories. Compare top-five
@@ -98,6 +119,5 @@ source coverage and latency before changing retrieval. Add semantic search if ju
 For AWS, add authentication, per-user permissions, retention and rate limits before
 publishing. Use ECS behind an HTTPS load balancer, S3 for sanitized archives, SQS workers
 for large imports, RDS PostgreSQL with pgvector for shared indexes, Secrets Manager for keys
-and CloudWatch for logs. A queue, distributed tracing and automatic deployment are deferred
-for this single-process demo. See AGENTS.md for change conventions and PROGRESS.md for AI
-assistance, review prompts and remaining demo work. Loom recording pending.
+and CloudWatch for logs. Enforce tenant boundaries on every lookup, apply per-user quotas and run imports in isolated workers. Store provider credentials outside images. See AGENTS.md for change conventions and PROGRESS.md for AI
+assistance, review prompts and remaining demo work. 

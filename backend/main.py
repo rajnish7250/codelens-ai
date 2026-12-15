@@ -4,6 +4,7 @@ import json
 import os
 import sqlite3
 import time
+from contextvars import ContextVar
 import uuid
 import zipfile
 from contextlib import closing
@@ -18,17 +19,19 @@ from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
 from .ingest import LIMIT, files, github, split
-from .search import answer
+from .search import MODEL, answer
 
 load_dotenv()
 ROOT = Path(__file__).resolve().parents[1]
 DB = os.getenv("DB_PATH", "index.db")
+request_id = ContextVar("request_id", default="")
 app = FastAPI(title="CodeLens AI")
 
 
 @app.middleware("http")
 async def trace(request: Request, call_next):
     rid = uuid.uuid4().hex
+    request_id.set(rid)
     start = time.monotonic()
     try:
         response = await call_next(request)
@@ -42,7 +45,7 @@ async def trace(request: Request, call_next):
 
 @app.get("/api/health")
 def health():
-    return dict(status="ok", groq=bool(os.getenv("GROQ_API_KEY")))
+    return dict(status="ok", model=MODEL, groq=bool(os.getenv("GROQ_API_KEY")))
 
 
 def connect():
@@ -111,7 +114,11 @@ def ask(query: Query):
     if not row:
         return JSONResponse({"detail": "Index the repository first."}, 404)
     try:
-        return answer(json.loads(row[0]), query.question, query.previous, query.generate)
+        result = answer(json.loads(row[0]), query.question, query.previous, query.generate)
+        print(json.dumps(dict(request_id=request_id.get(), event="answer", mode=result["mode"],
+                              model=MODEL if query.generate else None, citations=len(result["sources"]),
+                              error=result.get("error"))), flush=True)
+        return result
     except ValueError:
         return JSONResponse({"detail": "Check Groq configuration."}, 400)
 

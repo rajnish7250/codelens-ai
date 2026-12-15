@@ -1,17 +1,17 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>CodeLens AI</title><link rel="stylesheet" href="/style.css"></head>
-<body><aside><h2><b>⌘</b> CodeLens AI</h2>
+<body><aside><h2><b>&lt;/&gt;</b> CodeLens AI</h2>
 <label for="url">PUBLIC REPOSITORY</label>
 <input id="url" placeholder="https://github.com/owner/repo">
 <button id="git">Index GitHub repository</button>
 <button id="upload">↑ &nbsp; Open local ZIP</button><input type="file" id="file" accept=".zip" hidden>
 <button id="sample">Try sample project →</button>
-<hr><strong id="stats">No repository loaded</strong><div id="files"></div>
-</aside><main><header><span id="status" role="status">Connecting…</span><button id="clear">Clear chat</button></header>
+<hr><strong id="stats">No repository loaded</strong><input type="search" id="filter" placeholder="Filter paths…" aria-label="Filter indexed paths" hidden><div id="files"></div>
+</aside><main><header><strong id="mode">Local search</strong><span id="status" role="status">Connecting…</span><button id="clear">Clear chat</button></header>
 <section id="feed" aria-live="polite"><div id="intro"><small>CODEBASE ASSISTANT</small>
-<h1>Explore your code.</h1><p>Load a project, ask a question and inspect the lines behind each result.</p></div><div id="messages"></div></section>
-<footer><div id="ideas"><button>What API endpoints are available?</button><button>How are missing orders handled?</button></div>
+<h1>Ask your codebase.</h1><p>Trace a function, explore routes or review tests. Every match opens at the original lines.</p></div><div id="messages"></div></section>
+<footer><div id="ideas"><button>What API endpoints are available?</button><button id="second">How are missing orders handled?</button><button id="third">Where is the health check?</button></div>
 <form><input id="q" aria-label="Question" maxlength="800" required placeholder="Ask about your code…"><button id="send">Ask ↑</button></form>
-<label><input type="checkbox" id="ai" disabled> Use Groq · sends questions and excerpts to Groq</label>
+<label><input type="checkbox" id="ai" disabled> Use Groq · sends questions and excerpts to Groq <span id="model"></span></label>
 </footer></main><script src="/app.js"></script></body></html>

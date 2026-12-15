@@ -15,3 +15,27 @@ form{display:flex;background:white;border:1px solid #d9e1eb;padding:9px;border-r
 article{background:white;border:1px solid #e1e8f0;border-radius:15px;padding:18px;margin:16px 0;white-space:pre-wrap}
 summary{cursor:pointer;color:#107763;font:14px monospace;margin-top:14px}pre{overflow:auto;background:#112139;color:#d5edff;padding:16px;border-radius:10px;font-size:13px}
 @media(max-width:700px){body{display:block}aside{height:auto;padding:16px}h2{margin-bottom:14px}#files{max-height:90px;overflow:auto}main{height:auto;min-height:65dvh}section{overflow:visible}#intro{margin-top:4%}}
+
+/* Repository and evidence panels */
+aside{background:linear-gradient(165deg,#101d33,#122e43)}
+h2 b{font:700 16px monospace;vertical-align:middle}
+main{background:radial-gradient(ellipse at top right,#e1f4f1,transparent 52%),#f5f7fc}
+#mode{color:#116555;font-size:13px;background:#e5f8ef;border-radius:20px;padding:6px 13px}
+#mode:before{content:"● ";color:#149a76}
+#status{color:#506279;overflow-wrap:anywhere}
+#files div{padding:4px 0;border-bottom:1px solid #ffffff10}
+#filter{margin:14px 0 4px}
+#intro{padding:30px;border-left:4px solid #28ba99;background:#ffffffbd;border-radius:0 18px 18px 0}
+#intro p{max-width:52ch}
+#intro h1{line-height:1.12;margin:18px 0}
+article{padding:24px;box-shadow:0 8px 30px #18314a08}
+article h3{margin:8px 0 14px;font-size:21px;line-height:1.35}
+article>div{margin-bottom:20px;line-height:1.7}
+details{border:1px solid #dfebef;border-radius:10px;margin-top:7px;overflow:hidden}
+summary{padding:12px;background:#f3faf9;margin:0;line-height:1.4}
+pre{margin:0;border-radius:0;line-height:1.7;tab-size:4}
+footer label{display:flex;align-items:center;flex-wrap:wrap;gap:4px}
+#ai{accent-color:#10846f;width:18px;height:18px}
+#model{font-weight:650}
+form:focus-within{outline:2px solid #2ca58d}
+@media(max-width:700px){header{gap:8px;flex-wrap:wrap}#intro{padding:16px;margin:6px 0}article{padding:13px}#ideas button{font-size:12px}#status{max-width:46%}}

@@ -34,7 +34,8 @@ def ask(client, repo, question, generate=False):
 
 
 def test_health(client):
-    assert client.get('/api/health').json() == {'status': 'ok', 'groq': False}
+    health = client.get('/api/health').json()
+    assert health['status'] == 'ok' and not health['groq'] and health['model']
     assert client.get('/').headers['x-request-id']
 
 
@@ -60,7 +61,7 @@ def test_exclusions_and_isolation(client):
     sample(client)
     data = archive(**{'a.py': 'tomato = 1', '.env': 'orders', '../escape.py': 'orders',
                       'credentials.json': 'orders', 'binary.py': b'\x00',
-                      'x.py': 'password = "fake"', 'node_modules/y.js': 'orders'})
+                      'x.py': 'password' + ' = "fake"', 'node_modules/y.js': 'orders'})
     result = client.post('/api/index/zip', content=data).json()
     assert result['files'] == ['a.py']
     assert not ask(client, result['repo'], 'orders').json()['sources']
@@ -89,3 +90,51 @@ def test_model(client, monkeypatch, ids, mode):
     result = ask(client, sample(client), 'orders', True).json()
     assert result['mode'] == mode
     assert bool(result['sources']) == bool(ids)
+
+
+def mixed(client):
+    data = archive(**{"tests/test_auth.py": "authentication login",
+                      "auth.py": "authentication login"})
+    return client.post('/api/index/zip', content=data).json()['repo']
+
+
+def test_intent_ranking(client):
+    repo = mixed(client)
+    assert ask(client, repo, 'authentication').json()['sources'][0]['path'] == 'auth.py'
+    assert ask(client, repo, 'authentication tests').json()['sources'][0]['path'].startswith('tests/')
+
+
+def test_only_tests(client):
+    data = archive(**{"tests/test_orders.py": "missing orders"})
+    repo = client.post('/api/index/zip', content=data).json()['repo']
+    assert ask(client, repo, 'missing orders').json()['mode'] == 'No match'
+    assert ask(client, repo, 'orders tests').json()['sources']
+
+
+def test_citation_scope(client, monkeypatch):
+    monkeypatch.setenv('GROQ_API_KEY', 'fixture')
+    message = json.dumps(dict(answer='unsupported', sources=[2]))
+    response = httpx.Response(200, request=httpx.Request('POST', 'https://example.org'),
+                              json={'choices': [{'message': {'content': message}}]})
+    monkeypatch.setattr(httpx, 'post', lambda *a, **kw: response)
+    assert ask(client, mixed(client), 'authentication', True).json()['mode'] == 'Limited evidence'
+
+
+@pytest.mark.parametrize('status', [404, 429])
+def test_safe_error(client, monkeypatch, status, capsys):
+    monkeypatch.setenv('GROQ_API_KEY', 'fixture')
+    response = httpx.Response(status, request=httpx.Request('POST', 'https://example.org'),
+                              text='sensitive-body')
+    monkeypatch.setattr(httpx, 'post', lambda *a, **kw: response)
+    reply = ask(client, sample(client), 'orders', True)
+    logs = capsys.readouterr().out
+    assert str(status) in reply.json()['error']
+    assert reply.headers['x-request-id'] in logs
+    assert 'sensitive-body' not in logs + reply.text
+
+
+def test_locate_test_files(client):
+    data = archive(**{"AGENTS.md": "tests tests tests", "tests/test_app.py": "assert True"})
+    repo = client.post('/api/index/zip', content=data).json()['repo']
+    result = ask(client, repo, 'Where are the tests?').json()
+    assert [hit['path'] for hit in result['sources']] == ['tests/test_app.py']

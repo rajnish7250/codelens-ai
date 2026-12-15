@@ -30,13 +30,33 @@ function reset() {
   $("messages").replaceChildren();
   $("intro").hidden = false;
 }
+let paths = [];
+let prefix = "";
+function renderFiles() {
+  $("files").replaceChildren();
+  const query = $("filter").value.toLowerCase();
+  paths.filter(p => p.toLowerCase().includes(query)).forEach(path => add($("files"), "div", path));
+}
+$("filter").oninput = renderFiles;
+$("ai").onchange = () => {
+  $("mode").textContent = $("ai").checked ? "Groq enabled" : "Local search";
+};
 function load(kind, body) {
   run("index/" + kind, body, data => {
     reset();
     repo = data.repo;
     $("stats").textContent = data.files.length + " files · " + data.chunks + " chunks";
-    $("files").replaceChildren();
-    data.files.forEach(path => add($("files"), "div", path));
+    prefix = kind === "github" ? data.files[0].split("/")[0] + "/" : "";
+    paths = data.files.map(path => path.slice(prefix.length));
+    $("filter").hidden = false;
+    $("filter").value = "";
+    renderFiles();
+    const sample = kind === "sample";
+    $("intro").querySelector("h1").textContent = sample ? "Explore the Orders API" :
+      (prefix ? prefix.slice(0, -1).replace(/-HEAD$/, "") : "Explore your archive");
+    $("second").textContent = sample ? "How are missing orders handled?" : "Where are the tests?";
+    $("third").textContent = sample ? "Where is the health check?" : "How is the app deployed?";
+    $("intro").querySelector("small").textContent = "INDEX READY  /  " + data.chunks + " CHUNKS";
     $("q").focus();
   });
 }
@@ -66,9 +86,10 @@ document.querySelector("form").onsubmit = e => {
     add(card, "small", data.mode.toUpperCase());
     add(card, "h3", question);
     add(card, "div", data.answer);
-    data.sources.forEach(s => {
+    data.sources.forEach((s, i) => {
       const panel = add(card, "details", "");
-      add(panel, "summary", s.path + " · L" + s.start + "–" + s.end);
+      add(panel, "summary", s.path.slice(prefix.length) + " · L" + s.start + "–" + s.end);
+      panel.open = i === 0 && s.code.length < 1300;
       add(panel, "pre", s.code.split("\n").map((line,i) => (s.start+i)+"  "+line).join("\n"));
     });
     card.scrollIntoView({block:"start"});
@@ -76,5 +97,6 @@ document.querySelector("form").onsubmit = e => {
 };
 fetch("/api/health").then(r => r.json()).then(data => {
   $("ai").disabled = !data.groq;
+  $("model").textContent = data.groq ? " · " + data.model : " · Set GROQ_API_KEY to enable";
   $("status").textContent = data.groq ? "Groq available" : "Local search · no key configured";
 }).catch(() => $("status").textContent = "Server unavailable");

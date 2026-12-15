@@ -1,29 +1,39 @@
-# Checkpoint 1 • local MVP
+# Implementation record
 
-| Area | Evidence | Next check |
+## Observations and decisions
+
+| Observation | Decision | Remaining check |
 |---|---|---|
-| Setup, API, browser | Linux Python 3.12, Chromium sample and citation opened | Run start.cmd on Windows |
-| ZIP, filters, chunking, SQLite | Local tests including two separate repositories | Try a sanitized real project |
-| GitHub | URL rejection tested | Run an actual public import |
-| Search | Sample routes and missing-order examples passed | Compare synonyms and longer files |
-| Generation | Mocked valid, empty and out-of-range IDs | Review real Groq responses against source |
-| Packaging | Compose and CI definitions written | Build container and inspect first CI run |
-| Submission | Local screenshot included | Human review, final README, GitHub and Loom pending |
+| Baseline passed 10 tests on Windows. A public repository produced 94 files and 498 chunks. | Keep the local FastAPI and browser workflow. | Repeat on the release build. |
+| The initial Groq model returned HTTP 404. The account model list included openai/gpt-oss-20b. | Change the configurable default. Report status codes without returning raw provider responses. | Verify live output on the revised prompt. |
+| A Groq response drew a broad conclusion about failure handling from a single test. | Downweight tests for runtime queries. Withhold test-only runtime conclusions. | Verify the actual fallback chain on a pinned revision. |
+| A test discovery query surfaced AGENTS.md. A fake password caused the entire test module to be skipped. | Use indexed test paths for general test discovery. Construct the fake credential at test runtime. Keep filtering enabled. | Secret scanning still has false positives and false negatives. |
 
-## Decision and AI log
+## Repeatable checks
 
-AI drafted the code, tests, setup and documentation. Human review and edits are pending.
-A first test run found that the English stop-word list removed “get”. The fix tags
-FastAPI decorators with “route” during retrieval only. The initial test expected
-lines 10–16. Numbering the fixture confirmed 11–17, so the assertion was corrected.
-Chromium then displayed the original source. These are regression checks, not an accuracy score.
+Run the README setup and test commands. Clear chat before each independent question.
 
-Deferred React to keep one server. Deferred LangGraph because each question has one retrieval
-step and one optional model call. Deferred neural embeddings until a comparison shows
-where lexical retrieval fails. Revisit if required by the original assessment.
+| Input | Expected evidence |
+|---|---|
+| Sample, missing orders | app.py lines 11–17, HTTP 404 |
+| Sample, available endpoints | Both route decorators on lines 6 and 11 |
+| ZIP of this project, where are the tests? | tests/test_app.py |
+| Mock model cites only a test for runtime behavior | Limited evidence |
+| Mock provider returns 404 or 429 | Local fallback with safe status and matching request ID |
 
-## Candidate review notes to complete personally
-- What did you change after tracing a request from app.js to search.py?
-- Which question failed on your trading project? Record the expected source and actual result.
-- Which AI suggestion did you reject or modify, and what evidence informed that decision?
-- Add the commit, test output, model name and demo link after verification.
+The revised suite passed 16 tests in Linux. The two warnings came from the AnyIO pytest
+plugin and Starlette TestClient. Live Groq and GitHub checks were performed by the
+developer on the earlier build. Docker, hosted CI and Windows on the revised build remain
+unverified. No aggregate retrieval precision or production latency claim is made.
+
+## AI assistance and review
+
+An AI assistant drafted the initial application, proposed fixes, added regression tests,
+ran local checks and helped prepare documentation. Rajnish configured the environment,
+ran Windows tests, indexed a real repository, diagnosed the unavailable model through
+direct API requests and tested the replacement. The generated answer based on a test
+was treated as a finding to investigate. Its factual correctness remains unresolved.
+
+AGENTS.md records repeatable rules for changes. Inspect the diff, keep credentials and
+private source out of prompts, run targeted tests and check generated claims against
+source. A successful HTTP response alone cannot establish that the answer is correct.
